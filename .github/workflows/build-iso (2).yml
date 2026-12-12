@@ -1,0 +1,29 @@
+name: Build TequilaOS ISO
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [i386, amd64]
+    container:
+      image: debian:bookworm
+      options: --privileged
+    steps:
+      - name: Preparation
+        run: apt-get update && apt-get install -y git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Construire l'ISO
+        run: bash build-tequilaos.sh ${{ matrix.arch }}
+      - name: Journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-${{ matrix.arch }}
+          path: tequilaos-build/build.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tequilaos-${{ matrix.arch }}-iso
+          path: tequilaos-build/*.iso
