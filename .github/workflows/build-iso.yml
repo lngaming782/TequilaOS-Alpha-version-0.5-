@@ -1,0 +1,44 @@
+name: Build TequilaOS ISO
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [i386, amd64, amd64-uefi]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Liberer de la place
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - name: Construire l'ISO
+        run: |
+          S=$(find . -iname 'build*.sh' | head -1)
+          if [ -z "$S" ]; then
+            echo "::error::Fichier build-tequilaos.sh introuvable dans le depot. Fichiers presents :"
+            ls -la
+            exit 1
+          fi
+          echo "Script utilise : $S"
+          docker run --rm --privileged -e DEBIAN_FRONTEND=noninteractive -v "$PWD":/w -w /w debian:bookworm \
+            bash -c "apt-get update -qq && apt-get install -y -qq ca-certificates && bash $S ${{ matrix.arch }}"
+      - name: Resume de l'erreur
+        if: failure()
+        run: |
+          echo "### Echec de la construction (${{ matrix.arch }})" >> "$GITHUB_STEP_SUMMARY"
+          tail -40 tequilaos-build/build.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - name: Journal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: journal-${{ matrix.arch }}
+          path: tequilaos-build/build.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tequilaos-${{ matrix.arch }}-iso
+          path: tequilaos-build/*.iso
+          compression-level: 0
